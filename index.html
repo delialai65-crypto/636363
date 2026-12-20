@@ -1,0 +1,2412 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>領土爭奪戰 3D — 完整版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #060b16;
+      --panel-bg: rgba(13, 21, 38, 0.86);
+      --panel-border: rgba(148, 163, 184, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background:
+        radial-gradient(circle at 12% 12%, rgba(56, 189, 248, 0.14), transparent 42%),
+        radial-gradient(circle at 88% 16%, rgba(251, 113, 133, 0.14), transparent 42%),
+        radial-gradient(circle at 50% 100%, rgba(250, 204, 21, 0.08), transparent 50%),
+        var(--bg-deep);
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      box-shadow: 0 18px 40px -15px rgba(0, 0, 0, 0.65);
+    }
+
+    .btn-3d {
+      transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+    }
+
+    .btn-3d:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-3d:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .animate-pulse-soft {
+      animation: pulseSoft 1.4s ease-in-out infinite;
+    }
+
+    @keyframes popCountdown {
+      0% { transform: scale(0.55); opacity: 0; }
+      45% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .countdown-pop {
+      animation: popCountdown 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    #viewportCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4 flex flex-col items-center">
+  <!-- 頂部控制列與領土狀態 -->
+  <header class="w-full max-w-7xl glass-panel px-3 py-3 sm:px-5 sm:py-3.5 mb-3">
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+      <!-- 標題與歷史最高佔領率 -->
+      <div class="flex items-center justify-between xl:justify-start gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 via-cyan-300 to-rose-400 flex items-center justify-center text-slate-950 font-black text-sm shadow-lg">
+            3D
+          </div>
+          <div>
+            <h1 class="text-base sm:text-xl font-extrabold tracking-tight text-white">
+              領土爭奪戰 3D <span class="text-xs sm:text-sm font-semibold text-sky-300 ml-1">Territory Arena 3D</span>
+            </h1>
+            <p class="text-[11px] sm:text-xs text-slate-400">
+              立體圈地封閉、切斷外露尾巴、拖曳滑鼠微調視角或切換戰術鏡頭
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 bg-slate-900/90 border border-slate-700/70 rounded-xl px-3 py-1.5 text-xs">
+          <span class="text-amber-300 font-bold">★ 最高紀錄</span>
+          <span id="bestScoreText" class="font-mono font-bold text-white">0.0%</span>
+        </div>
+      </div>
+
+      <!-- 模式、AI 難度、鏡頭與全域控制 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 對戰模式：1P vs AI / 2P Local + AI / 1P vs 2 AI -->
+        <div class="inline-flex rounded-xl bg-slate-900/95 p-1 border border-slate-700/80" role="group" aria-label="對戰模式">
+          <button id="mode1v1Btn" type="button" class="btn-3d px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950 shadow">
+            1P vs AI
+          </button>
+          <button id="mode2pAiBtn" type="button" class="btn-3d px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+            2P + AI
+          </button>
+          <button id="mode1v2AiBtn" type="button" class="btn-3d px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">
+            1P vs 2 AI
+          </button>
+        </div>
+
+        <!-- AI 難度 -->
+        <div class="inline-flex items-center gap-1 rounded-xl bg-slate-900/95 p-1 border border-slate-700/80">
+          <span class="text-[11px] text-slate-400 px-1.5 hidden sm:inline">AI</span>
+          <button data-diff="easy" type="button" class="diff-btn btn-3d px-2 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white">
+            簡單
+          </button>
+          <button data-diff="normal" type="button" class="diff-btn btn-3d px-2 py-1 rounded-lg text-xs font-bold bg-amber-400 text-slate-950">
+            普通
+          </button>
+          <button data-diff="hard" type="button" class="diff-btn btn-3d px-2 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white">
+            困難
+          </button>
+        </div>
+
+        <!-- 鏡頭角度切換 -->
+        <button id="cameraModeBtn" type="button" class="btn-3d px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/40">
+          視角：戰術俯瞰
+        </button>
+
+        <!-- 遊戲框內虛擬搖桿顯示開關 -->
+        <button id="joystickToggleBtn" type="button" class="btn-3d px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40">
+          搖桿：自動
+        </button>
+
+        <!-- 大廳 / 暫停 / 重開 / 音效 -->
+        <button id="lobbyBtn" type="button" class="btn-3d px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-200 border border-sky-500/35">
+          返回大廳
+        </button>
+        <button id="pauseBtn" type="button" class="btn-3d px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600/70">
+          暫停 (P)
+        </button>
+        <button id="restartBtn" type="button" class="btn-3d px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow">
+          重開 (R)
+        </button>
+        <button id="muteBtn" type="button" class="btn-3d px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70">
+          音效開 (M)
+        </button>
+      </div>
+    </div>
+
+    <!-- 即時 HUD 狀態列（P1 / 倒數 / P2 / AI2） -->
+    <div class="mt-3 pt-3 border-t border-slate-800/90 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+      <!-- 玩家 1 -->
+      <div class="lg:col-span-4 bg-slate-900/75 border border-sky-500/25 rounded-xl p-2.5">
+        <div class="flex items-center justify-between text-xs sm:text-sm mb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]"></span>
+            <span class="font-bold text-sky-300">玩家 1 (P1)</span>
+            <span class="text-[11px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-200 font-mono">
+            KO <strong id="p1Ko">0</strong>
+          </span>
+          <span id="p1TrailWarn" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">
+            外露尾巴 0
+          </span>
+          <span id="p1BuffBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
+            道具
+          </span>
+        </div>
+        <span id="p1Pct" class="font-mono font-extrabold text-sky-300 text-sm sm:text-base">0.0%</span>
+      </div>
+          <span id="p1Pct" class="font-mono font-extrabold text-sky-300 text-sm sm:text-base">0.0%</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 w-11 shrink-0">衝刺</span>
+          <div class="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+            <div id="p1DashBar" class="h-full bg-gradient-to-r from-sky-400 to-cyan-200 transition-all duration-75" style="width: 100%"></div>
+          </div>
+          <span id="p1DashText" class="text-[10px] font-mono text-sky-300 w-11 text-right">就緒</span>
+        </div>
+      </div>
+
+      <!-- 中央計時器與狀態 -->
+      <div class="lg:col-span-4 flex flex-col items-center justify-center bg-slate-900/90 border border-slate-700/80 rounded-xl py-2 px-3">
+        <div class="flex items-center gap-3">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400">剩餘時間</span>
+          <span id="timerText" class="font-mono text-2xl font-black text-white leading-none">60</span>
+          <span id="matchPhaseBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">
+            功能大廳
+          </span>
+        </div>
+        <!-- 領土比例橫條 -->
+        <div class="mt-2 w-full h-2.5 rounded-full bg-slate-950 overflow-hidden flex border border-slate-800">
+          <div id="barP1" class="h-full bg-sky-400 transition-all duration-150" style="width: 0%"></div>
+          <div id="barP2" class="h-full bg-rose-400 transition-all duration-150" style="width: 0%"></div>
+          <div id="barP3" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 玩家 2 / AI 1 與選配 AI 2 -->
+      <div class="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <!-- P2 / AI 1 -->
+        <div class="bg-slate-900/75 border border-rose-500/25 rounded-xl p-2.5">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0 shadow-[0_0_8px_rgba(251,113,133,0.8)]"></span>
+              <span id="p2NameHud" class="font-bold text-rose-300 truncate">AI-1</span>
+              <span class="text-[10px] px-1 rounded bg-rose-500/15 text-rose-200 font-mono">
+                KO <strong id="p2Ko">0</strong>
+              </span>
+              <span id="p2BuffBadge" class="hidden text-[9px] font-bold px-1 rounded bg-emerald-500/20 text-emerald-200">
+                道具
+              </span>
+            </div>
+            <span id="p2Pct" class="font-mono font-extrabold text-rose-300">0.0%</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <div class="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div id="p2DashBar" class="h-full bg-gradient-to-r from-rose-400 to-pink-200 transition-all duration-75" style="width: 100%"></div>
+            </div>
+            <span id="p2StateHud" class="text-[10px] font-mono text-rose-200/80 w-14 text-right truncate">EXPAND</span>
+          </div>
+        </div>
+
+        <!-- AI 2（在 2P + AI 或 1P vs 2 AI 模式啟用） -->
+        <div id="p3HudCard" class="bg-slate-900/75 border border-amber-500/25 rounded-xl p-2.5 transition-opacity">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>
+              <span id="p3NameHud" class="font-bold text-amber-300 truncate">AI-2</span>
+              <span class="text-[10px] px-1 rounded bg-amber-500/15 text-amber-200 font-mono">
+                KO <strong id="p3Ko">0</strong>
+              </span>
+              <span id="p3BuffBadge" class="hidden text-[9px] font-bold px-1 rounded bg-emerald-500/20 text-emerald-200">
+                道具
+              </span>
+            </div>
+            <span id="p3Pct" class="font-mono font-extrabold text-amber-300">0.0%</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <div class="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div id="p3DashBar" class="h-full bg-gradient-to-r from-amber-400 to-yellow-200 transition-all duration-75" style="width: 100%"></div>
+            </div>
+            <span id="p3StateHud" class="text-[10px] font-mono text-amber-200/80 w-14 text-right truncate">未啟用</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主舞台與側邊控制/說明 -->
+  <main class="w-full max-w-7xl grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    <!-- 3D 戰場畫布容器 -->
+    <section class="lg:col-span-8 glass-panel p-2.5 sm:p-3.5 flex flex-col">
+      <div id="canvasHost" class="relative w-full h-[430px] sm:h-[520px] md:h-[570px] bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden">
+        <canvas id="viewportCanvas"></canvas>
+
+        <!-- 遊戲框內虛擬搖桿與衝刺鍵（阻斷事件冒泡避免誤轉 3D 視角） -->
+        <div id="inFrameControls" class="hidden pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-2">
+          <!-- 玩家 1 虛擬搖桿 + 衝刺 -->
+          <div id="p1JoyCluster" class="pointer-events-auto flex items-end gap-2 bg-slate-950/75 backdrop-blur-md border border-sky-500/35 rounded-2xl p-2 shadow-xl">
+            <div data-joy="p1" class="joy-base relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-slate-900/90 border border-sky-400/40 flex items-center justify-center touch-none">
+              <span class="pointer-events-none text-[10px] font-bold text-sky-300/60">P1 搖桿</span>
+              <div class="joy-knob pointer-events-none w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-sky-300 to-sky-500 border-2 border-white shadow-lg transition-transform duration-75"></div>
+            </div>
+            <button id="p1DashTrigger" type="button" class="btn-3d px-3 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs shadow-lg touch-none">
+              P1<br />衝刺
+            </button>
+          </div>
+
+          <!-- 玩家 2 虛擬搖桿 + 衝刺（僅在 2P + AI 模式顯示） -->
+          <div id="p2JoyCluster" class="hidden pointer-events-auto items-end gap-2 bg-slate-950/75 backdrop-blur-md border border-rose-500/35 rounded-2xl p-2 shadow-xl">
+            <button id="p2DashTrigger" type="button" class="btn-3d px-3 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-black text-xs shadow-lg touch-none">
+              P2<br />衝刺
+            </button>
+            <div data-joy="p2" class="joy-base relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-slate-900/90 border border-rose-400/40 flex items-center justify-center touch-none">
+              <span class="pointer-events-none text-[10px] font-bold text-rose-300/60">P2 搖桿</span>
+              <div class="joy-knob pointer-events-none w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-rose-300 to-rose-500 border-2 border-white shadow-lg transition-transform duration-75"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 功能首頁 / 標題大廳覆蓋層 -->
+        <div id="lobbyOverlay" class="absolute inset-0 z-20 bg-slate-950/80 backdrop-blur-md overflow-y-auto p-3 sm:p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse-soft"></span>
+                3D 立體領土爭奪戰 • 功能首頁
+              </span>
+              <span class="text-xs font-mono text-amber-300 bg-amber-500/10 border border-amber-400/25 px-2.5 py-1 rounded-full">
+                最高佔領：<strong id="lobbyBestPct">0.0%</strong>
+              </span>
+            </div>
+
+            <div class="mb-4">
+              <h2 class="text-xl sm:text-3xl font-black text-white tracking-tight">
+                領土爭奪戰 3D <span class="text-sky-300">Territory Arena</span>
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                在 60 秒內向外拉出立體尾巴並封閉回到自家領地，觸發洪水填充擴張領土；切斷對手尾巴可獲得 KO 反殺，領土佔比最高者獲勝！
+              </p>
+            </div>
+
+            <!-- 模式、AI 難度與視角快速選擇器 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 mb-3.5">
+              <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-2.5">
+                <div class="text-[11px] font-bold text-slate-400 mb-1.5">對戰模式</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <button data-lobby-mode="1v1" type="button" class="lobby-mode-btn btn-3d py-1.5 rounded-lg text-[11px] font-bold bg-sky-500 text-slate-950">
+                    1P vs AI
+                  </button>
+                  <button data-lobby-mode="2p_ai" type="button" class="lobby-mode-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white">
+                    2P + AI
+                  </button>
+                  <button data-lobby-mode="1v2_ai" type="button" class="lobby-mode-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white">
+                    1P vs 2 AI
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-2.5">
+                <div class="text-[11px] font-bold text-slate-400 mb-1.5">AI 智慧難度</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <button data-lobby-diff="easy" type="button" class="lobby-diff-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white">
+                    簡單
+                  </button>
+                  <button data-lobby-diff="normal" type="button" class="lobby-diff-btn btn-3d py-1.5 rounded-lg text-[11px] font-bold bg-amber-400 text-slate-950">
+                    普通
+                  </button>
+                  <button data-lobby-diff="hard" type="button" class="lobby-diff-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white">
+                    困難
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-2.5">
+                <div class="text-[11px] font-bold text-slate-400 mb-1.5">3D 攝影機視角</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <button data-lobby-cam="tactical" type="button" class="lobby-cam-btn btn-3d py-1.5 rounded-lg text-[11px] font-bold bg-indigo-500 text-white">
+                    戰術俯瞰
+                  </button>
+                  <button data-lobby-cam="high" type="button" class="lobby-cam-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white">
+                    全景高空
+                  </button>
+                  <button data-lobby-cam="follow_p1" type="button" class="lobby-cam-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white">
+                    跟隨 P1
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 準備大廳：參戰席位與就緒狀態 -->
+            <div class="bg-slate-900/90 border border-emerald-500/30 rounded-xl p-3 mb-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse-soft"></span>
+                  <span class="text-xs font-extrabold text-white">準備大廳 • 參戰席位狀態</span>
+                </div>
+                <span id="lobbyReadySummary" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700">
+                  等待玩家準備中 (0/1)
+                </span>
+              </div>
+              <div id="lobbyRosterGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <!-- 由 JS 動態渲染參戰席位與準備按鈕 -->
+              </div>
+            </div>
+
+            <!-- 功能卡片區 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+              <div class="bg-slate-900/85 border border-sky-500/25 rounded-xl p-3">
+                <div class="font-extrabold text-sky-300 mb-1.5">操作與雙人配置</div>
+                <p class="text-slate-300 leading-relaxed mb-1">
+                  <strong class="text-white">P1：</strong>WASD 移動、Space 衝刺、左下虛擬搖桿。
+                </p>
+                <p class="text-slate-300 leading-relaxed">
+                  <strong class="text-white">P2：</strong>方向鍵移動、Enter / / 衝刺、右下搖桿（2P 模式）。
+                </p>
+              </div>
+
+              <div class="bg-slate-900/85 border border-emerald-500/25 rounded-xl p-3">
+                <div class="font-extrabold text-emerald-300 mb-1.5">圈地與 AI 四態機制</div>
+                <p class="text-slate-300 leading-relaxed">
+                  封閉領土即觸發 BFS 洪水填充；AI 具備 <span class="font-mono text-sky-200">EXPAND</span>、<span class="font-mono text-emerald-200">RETURN</span>、<span class="font-mono text-amber-200">EVADE</span>、<span class="font-mono text-rose-200">HUNT</span> 四種狀態並評估尾巴風險。
+                </p>
+              </div>
+
+              <div class="bg-slate-900/85 border border-amber-500/25 rounded-xl p-3 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <span class="font-extrabold text-amber-300">近期對戰紀錄</span>
+                    <button id="clearHistoryBtn" type="button" class="text-[10px] text-slate-400 hover:text-rose-300 underline">
+                      清除
+                    </button>
+                  </div>
+                  <ul id="matchHistoryList" class="space-y-1 text-[11px] text-slate-300 max-h-20 overflow-y-auto">
+                    <li class="text-slate-500">尚無歷史對戰紀錄，完成首局後自動儲存。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-2.5">
+            <div id="lobbyStartHint" class="text-[11px] text-slate-400">
+              所有玩家點擊「準備」後將自動進入 <strong class="text-white">3 → 2 → 1 → GO!</strong> 倒數，亦可直接開始。
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="toggleP1ReadyBtn" type="button" class="btn-3d px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/50 font-bold text-xs sm:text-sm">
+                P1 準備 (Space)
+              </button>
+              <button id="toggleP2ReadyBtn" type="button" class="hidden btn-3d px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/50 font-bold text-xs sm:text-sm">
+                P2 準備 (Enter)
+              </button>
+              <button id="startMatchBtn" type="button" class="btn-3d px-6 py-2.5 rounded-xl bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-400 hover:brightness-105 text-slate-950 font-black text-sm shadow-lg">
+                立即開始對戰 ▶
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 開局 3-2-1-GO 倒數覆蓋層 -->
+        <div id="countdownOverlay" class="hidden absolute inset-0 z-20 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+          <div class="text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/35 mb-3">
+            準備開戰
+          </div>
+          <div id="countdownNumber" class="countdown-pop text-6xl sm:text-7xl font-black text-white drop-shadow-[0_0_24px_rgba(56,189,248,0.65)] mb-4">
+            3
+          </div>
+          <button id="skipCountdownBtn" type="button" class="btn-3d px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-600">
+            立即略過倒數 (Space)
+          </button>
+        </div>
+
+        <!-- 暫停或結算覆蓋層 -->
+        <div id="overlayPanel" class="hidden absolute inset-0 z-20 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+          <div id="overlayBadge" class="text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 mb-3">
+            回合結束
+          </div>
+          <h2 id="overlayHeading" class="text-2xl sm:text-4xl font-black text-white mb-2">
+            回合結束
+          </h2>
+          <p id="overlaySubtext" class="text-sm text-slate-300 max-w-md mb-5">
+            統計領土佔領率中...
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full max-w-lg mb-6 text-xs">
+            <div class="bg-slate-900/90 border border-sky-500/30 rounded-xl p-3">
+              <div class="text-sky-300 font-bold mb-1">玩家 1 (P1)</div>
+              <div class="text-slate-400">佔比：<span id="sumP1Pct" class="text-white font-mono font-bold">0.0%</span></div>
+              <div class="text-slate-400">斷尾 KO：<span id="sumP1Ko" class="text-white font-mono font-bold">0</span></div>
+            </div>
+            <div class="bg-slate-900/90 border border-rose-500/30 rounded-xl p-3">
+              <div id="sumP2Title" class="text-rose-300 font-bold mb-1">AI-1</div>
+              <div class="text-slate-400">佔比：<span id="sumP2Pct" class="text-white font-mono font-bold">0.0%</span></div>
+              <div class="text-slate-400">斷尾 KO：<span id="sumP2Ko" class="text-white font-mono font-bold">0</span></div>
+            </div>
+            <div id="sumP3Card" class="hidden bg-slate-900/90 border border-amber-500/30 rounded-xl p-3">
+              <div id="sumP3Title" class="text-amber-300 font-bold mb-1">AI-2</div>
+              <div class="text-slate-400">佔比：<span id="sumP3Pct" class="text-white font-mono font-bold">0.0%</span></div>
+              <div class="text-slate-400">斷尾 KO：<span id="sumP3Ko" class="text-white font-mono font-bold">0</span></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
+            <button id="resumeActionBtn" type="button" class="hidden btn-3d px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm border border-slate-600">
+              繼續對戰 (P)
+            </button>
+            <button id="restartActionBtn" type="button" class="btn-3d px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg">
+              再戰一局 (R)
+            </button>
+            <button id="overlayLobbyBtn" type="button" class="btn-3d px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-200 font-bold text-xs sm:text-sm border border-sky-500/35">
+              返回大廳
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D 降級 2D 提示橫幅 -->
+        <div id="fallbackBanner" class="hidden absolute top-3 left-3 right-3 z-10 rounded-xl bg-amber-500/20 border border-amber-400/40 px-3 py-2 text-xs text-amber-200 backdrop-blur-sm">
+          偵測到目前環境無法啟用 WebGL 3D，已自動切換為 2D 俯瞰相容模式。
+        </div>
+      </div>
+
+      <!-- 即時戰況播報列 -->
+      <div class="mt-2.5 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between text-xs text-slate-300">
+        <span id="battleTicker" class="truncate">戰況播報：歡迎來到領土爭奪戰 3D！</span>
+        <span class="ml-2 shrink-0 text-[11px] font-mono text-sky-300 hidden sm:inline">拖曳旋轉 • 滾輪縮放</span>
+      </div>
+    </section>
+
+    <!-- 右側：控制說明、規則與框內搖桿說明 -->
+    <aside class="lg:col-span-4 flex flex-col gap-3.5">
+      <div class="glass-panel p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            控制與框內搖桿
+          </h2>
+          <button id="toggleJoyVisibilityBtn" type="button" class="btn-3d px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/35">
+            搖桿：自動顯示
+          </button>
+        </div>
+        <div class="space-y-2.5 text-xs text-slate-300">
+          <div class="p-2.5 rounded-xl bg-sky-950/35 border border-sky-500/25">
+            <div class="font-bold text-sky-300 mb-1">玩家 1 (P1 • 靛藍)</div>
+            <div>移動：<kbd class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[11px]">WASD</kbd> 或左下虛擬搖桿</div>
+            <div class="mt-1">衝刺：<kbd class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[11px]">Space</kbd> 或搖桿旁衝刺鍵</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-rose-950/35 border border-rose-500/25">
+            <div class="font-bold text-rose-300 mb-1">玩家 2 (P2 • 珊瑚紅 • 2P 模式)</div>
+            <div>移動：<kbd class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[11px]">↑ ↓ ← →</kbd> 或右下虛擬搖桿</div>
+            <div class="mt-1">衝刺：<kbd class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[11px]">Enter</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[11px]">/</kbd> 或衝刺鍵</div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-center pt-0.5">
+            <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800">
+              <div class="font-mono font-bold text-amber-300">P</div>
+              <div class="text-[11px] text-slate-400">暫停</div>
+            </div>
+            <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800">
+              <div class="font-mono font-bold text-emerald-300">R</div>
+              <div class="text-[11px] text-slate-400">重開</div>
+            </div>
+            <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800">
+              <div class="font-mono font-bold text-sky-300">M</div>
+              <div class="text-[11px] text-slate-400">靜音</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-panel p-4">
+        <h2 class="text-sm font-extrabold text-white flex items-center gap-2 mb-2.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          3D 圈地與 AI 四態機制
+        </h2>
+        <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
+          <li><strong class="text-white">封閉圈地：</strong>離開己方領地會拉出立體尾巴，回到己方領地即透過 BFS 洪水填充納入領土。</li>
+          <li><strong class="text-white">斷尾反殺：</strong>穿過對手的「外露尾巴」可將其淘汰並獲得 <strong class="text-amber-300">KO +1</strong>；撞到自己尾巴或邊界則會重生。</li>
+        <li><strong class="text-white">立體道具方塊：</strong>戰場會浮動生成 <span class="text-emerald-300 font-bold">護盾</span>（抵擋一次斷尾）、<span class="text-violet-300 font-bold">磁鐵</span>（圈地時向外吸附領土）與 <span class="text-yellow-300 font-bold">加速</span>（提升移速與縮短冷卻）。</li>
+        <li><strong class="text-white">AI 狀態機：</strong>依尾巴長度、敵方距離與難度在 <span class="font-mono text-sky-200">EXPAND</span>、<span class="font-mono text-emerald-200">RETURN</span>、<span class="font-mono text-amber-200">EVADE</span>、<span class="font-mono text-rose-200">HUNT</span> 間切換。</li>
+      </ul>
+    </div>
+  </aside>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. 常數與設定參數
+      // ============================================================
+      const GRID_SIZE = 32;
+      const TOTAL_CELLS = GRID_SIZE * GRID_SIZE;
+      const ROUND_SECONDS = 60;
+      const BASE_STEP_MS = 120;
+      const DASH_STEP_MS = 60;
+      const DASH_ACTIVE_MS = 650;
+      const DASH_COOLDOWN_MS = 2200;
+      const POWERUP_SPAWN_INTERVAL_MS = 6500;
+      const MAX_POWERUPS_ON_FIELD = 3;
+      const POWERUP_BUFF_MS = 6500;
+      const BEST_RECORD_KEY = 'territory_3d_best_pct_v1';
+      const HISTORY_RECORD_KEY = 'territory_3d_history_v1';
+
+      const POWERUP_TYPES = {
+        shield: { id: 'shield', label: '護盾', short: '盾', colorNum: 0x34d399, emissiveNum: 0x059669, hex: '#34d399' },
+        magnet: { id: 'magnet', label: '磁鐵', short: '磁', colorNum: 0xc084fc, emissiveNum: 0x7e22ce, hex: '#c084fc' },
+        turbo: { id: 'turbo', label: '加速', short: '速', colorNum: 0xfacc15, emissiveNum: 0xca8a04, hex: '#facc15' }
+      };
+
+      const AI_STATE = {
+        EXPAND: 'EXPAND',
+        RETURN: 'RETURN',
+        EVADE: 'EVADE',
+        HUNT: 'HUNT'
+      };
+
+      const DIFFICULTY_TABLE = {
+        easy: { label: '簡單', maxTrailSteps: 7, evadeRadius: 4, decisionMs: 240, mistakeRate: 0.28, huntRate: 0.25 },
+        normal: { label: '普通', maxTrailSteps: 11, evadeRadius: 5, decisionMs: 145, mistakeRate: 0.14, huntRate: 0.55 },
+        hard: { label: '困難', maxTrailSteps: 14, evadeRadius: 6, decisionMs: 95, mistakeRate: 0.05, huntRate: 0.82 }
+      };
+
+      const DIRS = {
+        up: { x: 0, y: -1, yaw: Math.PI },
+        down: { x: 0, y: 1, yaw: 0 },
+        left: { x: -1, y: 0, yaw: -Math.PI / 2 },
+        right: { x: 1, y: 0, yaw: Math.PI / 2 }
+      };
+
+      const OPPOSITE = {
+        up: 'down',
+        down: 'up',
+        left: 'right',
+        right: 'left'
+      };
+
+      const OWNER = {
+        NEUTRAL: 0,
+        P1: 1,
+        P2: 2,
+        P3: 3
+      };
+
+      const ACTOR_PALETTE = {
+        [OWNER.P1]: { hex: '#38bdf8', num: 0x38bdf8, tileNum: 0x0ea5e9, emissiveNum: 0x0369a1, trailNum: 0x7dd3fc, label: '玩家 1' },
+        [OWNER.P2]: { hex: '#fb7185', num: 0xfb7185, tileNum: 0xe11d48, emissiveNum: 0x881337, trailNum: 0xfda4af, label: 'AI-1' },
+        [OWNER.P3]: { hex: '#fbbf24', num: 0xfbbf24, tileNum: 0xd97706, emissiveNum: 0x78350f, trailNum: 0xfde68a, label: 'AI-2' }
+      };
+
+      // ============================================================
+      // 2. Web Audio 音效合成器
+      // ============================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        getCtx() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) this.ctx = new AudioContextClass();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        tone(startFreq, endFreq, durSec, type = 'sine', vol = 0.07) {
+          try {
+            const ctx = this.getCtx();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(startFreq, now);
+            if (endFreq !== null) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(35, endFreq), now + durSec);
+            }
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + durSec);
+          } catch (_) {}
+        }
+
+        capture() {
+          this.tone(440, 780, 0.15, 'triangle', 0.08);
+          setTimeout(() => this.tone(660, 990, 0.14, 'sine', 0.06), 50);
+        }
+
+        dash() {
+          this.tone(250, 540, 0.11, 'sawtooth', 0.045);
+        }
+
+        ko() {
+          this.tone(540, 145, 0.22, 'square', 0.065);
+        }
+
+        eliminated() {
+          this.tone(230, 80, 0.25, 'sawtooth', 0.07);
+        }
+
+        victory() {
+          this.tone(392, 523, 0.18, 'triangle', 0.08);
+          setTimeout(() => this.tone(523, 784, 0.28, 'triangle', 0.09), 150);
+        }
+
+        countdownTick(isFinalGo = false) {
+          if (isFinalGo) this.tone(587.33, 880, 0.22, 'triangle', 0.09);
+          else this.tone(440, 440, 0.11, 'sine', 0.075);
+        }
+
+        pickup() {
+          this.tone(523.25, 783.99, 0.12, 'sine', 0.075);
+          setTimeout(() => this.tone(783.99, 1046.5, 0.14, 'triangle', 0.065), 55);
+        }
+
+        shieldBlock() {
+          this.tone(320, 640, 0.16, 'triangle', 0.085);
+        }
+      }
+
+      // ============================================================
+      // 3. 遊戲狀態管理
+      // ============================================================
+      const sfx = new SoundEngine();
+
+      const game = {
+        mode: '1v1',              // '1v1' | '2p_ai' | '1v2_ai'
+        difficulty: 'normal',     // 'easy' | 'normal' | 'hard'
+        cameraMode: 'tactical',   // 'tactical' | 'high' | 'follow_p1'
+        phase: 'lobby',           // 'lobby' | 'countdown' | 'playing' | 'paused' | 'gameover'
+        joyMode: 'auto',          // 'auto' | 'show' | 'hide'
+        readyMap: { [OWNER.P1]: false, [OWNER.P2]: false },
+        autoStartTimer: null,
+        countdownRemaining: 3,
+        countdownAcc: 0,
+        timeLeft: ROUND_SECONDS,
+        bestPct: loadBestPct(),
+        history: loadMatchHistory(),
+        grid: makeGrid(),
+        powerups: [],
+        powerupSpawnAcc: 0,
+        actors: [],
+        actorMap: new Map(),
+        lastFrameTime: 0,
+        secAcc: 0,
+        aiTickAcc: 0,
+        hudSyncAcc: 0,
+        dirtyTiles: true
+      };
+
+      function loadBestPct() {
+        try {
+          const raw = parseFloat(localStorage.getItem(BEST_RECORD_KEY));
+          return Number.isFinite(raw) && raw >= 0 ? raw : 0;
+        } catch (_) {
+          return 0;
+        }
+      }
+
+      function saveBestPct(pct) {
+        try {
+          if (pct > game.bestPct) {
+            game.bestPct = Number(pct.toFixed(1));
+            localStorage.setItem(BEST_RECORD_KEY, String(game.bestPct));
+          }
+        } catch (_) {}
+      }
+
+      function loadMatchHistory() {
+        try {
+          const raw = localStorage.getItem(HISTORY_RECORD_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function appendMatchHistory(entry) {
+        try {
+          game.history = [entry, ...game.history].slice(0, 5);
+          localStorage.setItem(HISTORY_RECORD_KEY, JSON.stringify(game.history));
+        } catch (_) {}
+        renderMatchHistory();
+      }
+
+      function clearMatchHistory() {
+        game.history = [];
+        try {
+          localStorage.removeItem(HISTORY_RECORD_KEY);
+        } catch (_) {}
+        renderMatchHistory();
+      }
+
+      function renderMatchHistory() {
+        const listEl = document.getElementById('matchHistoryList');
+        if (!listEl) return;
+        if (!game.history.length) {
+          listEl.innerHTML = '<li class="text-slate-500">尚無歷史對戰紀錄，完成首局後自動儲存。</li>';
+          return;
+        }
+        const modeTextMap = { '1v1': '1P vs AI', '2p_ai': '2P + AI', '1v2_ai': '1P vs 2 AI' };
+        listEl.innerHTML = game.history
+          .map(
+            (item) =>
+              `<li class="flex items-center justify-between gap-1 bg-slate-950/70 px-2 py-1 rounded border border-slate-800/80">
+                <span class="truncate text-slate-200 font-semibold">${item.winner}</span>
+                <span class="font-mono text-[10px] text-sky-300 shrink-0">${modeTextMap[item.mode] || item.mode} • ${item.p1Pct}%</span>
+              </li>`
+          )
+          .join('');
+      }
+
+      function makeGrid() {
+        return Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(OWNER.NEUTRAL));
+      }
+
+      function inBounds(x, y) {
+        return x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE;
+      }
+
+      function keyPos(x, y) {
+        return `${x},${y}`;
+      }
+
+      function setTicker(msg) {
+        const el = document.getElementById('battleTicker');
+        if (el) el.textContent = `戰況播報：${msg}`;
+      }
+
+      function createActor({ id, isHuman, spawnX, spawnY, dir }) {
+        const pal = ACTOR_PALETTE[id];
+        const diffLabel = DIFFICULTY_TABLE[game.difficulty].label;
+        const name = isHuman ? (id === OWNER.P2 ? '玩家 2' : pal.label) : `${pal.label} (${diffLabel})`;
+
+        return {
+          id,
+          name,
+          isHuman,
+          x: spawnX,
+          y: spawnY,
+          spawnX,
+          spawnY,
+          dir,
+          startDir: dir,
+          inputBuffer: null,
+          trail: [],
+          trailKeys: new Set(),
+          stepAcc: 0,
+          ko: 0,
+          dashUntil: 0,
+          dashCooldownUntil: 0,
+          hasShield: false,
+          magnetUntil: 0,
+          turboUntil: 0,
+          aiState: AI_STATE.EXPAND
+        };
+      }
+
+      function seedSpawnTerritory(actor) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = actor.spawnX + dx;
+            const ny = actor.spawnY + dy;
+            if (inBounds(nx, ny)) game.grid[ny][nx] = actor.id;
+          }
+        }
+        game.dirtyTiles = true;
+      }
+
+      function resetActorPosition(actor) {
+        actor.x = actor.spawnX;
+        actor.y = actor.spawnY;
+        actor.dir = actor.startDir;
+        actor.inputBuffer = null;
+        actor.trail = [];
+        actor.trailKeys.clear();
+        actor.stepAcc = 0;
+        actor.dashUntil = 0;
+        actor.hasShield = false;
+        actor.magnetUntil = 0;
+        actor.turboUntil = 0;
+        seedSpawnTerritory(actor);
+      }
+
+      function spawnPowerupCube() {
+        if (game.powerups.length >= MAX_POWERUPS_ON_FIELD) return;
+        const keys = Object.keys(POWERUP_TYPES);
+        const typeId = keys[Math.floor(Math.random() * keys.length)];
+
+        for (let attempt = 0; attempt < 30; attempt++) {
+          const x = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
+          const y = 2 + Math.floor(Math.random() * (GRID_SIZE - 4));
+          const occupiedByActor = game.actors.some((a) => a.x === x && a.y === y);
+          const occupiedByPowerup = game.powerups.some((p) => p.x === x && p.y === y);
+          if (!occupiedByActor && !occupiedByPowerup) {
+            game.powerups.push({
+              id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              type: typeId,
+              x,
+              y
+            });
+            return;
+          }
+        }
+      }
+
+      function applyPowerupPickup(actor, powerup, nowMs) {
+        const meta = POWERUP_TYPES[powerup.type];
+        if (!meta) return;
+
+        if (powerup.type === 'shield') {
+          actor.hasShield = true;
+          setTicker(`${actor.name} 拾取【護盾】！可抵擋一次斷尾淘汰`);
+        } else if (powerup.type === 'magnet') {
+          actor.magnetUntil = nowMs + POWERUP_BUFF_MS;
+          setTicker(`${actor.name} 拾取【磁鐵】！圈地時向外吸附領土`);
+        } else if (powerup.type === 'turbo') {
+          actor.turboUntil = nowMs + POWERUP_BUFF_MS;
+          actor.dashCooldownUntil = Math.min(actor.dashCooldownUntil, nowMs);
+          setTicker(`${actor.name} 拾取【加速】！移動節奏加快且衝刺就緒`);
+        }
+
+        if (actor.isHuman) sfx.pickup();
+      }
+
+      function checkPowerupAtCell(actor, nowMs) {
+        const idx = game.powerups.findIndex((p) => p.x === actor.x && p.y === actor.y);
+        if (idx === -1) return;
+        const [picked] = game.powerups.splice(idx, 1);
+        applyPowerupPickup(actor, picked, nowMs);
+      }
+
+      function getActiveBuffText(actor, nowMs) {
+        const tags = [];
+        if (actor.hasShield) tags.push('盾');
+        if (nowMs < actor.magnetUntil) tags.push(`磁 ${Math.ceil((actor.magnetUntil - nowMs) / 1000)}s`);
+        if (nowMs < actor.turboUntil) tags.push(`速 ${Math.ceil((actor.turboUntil - nowMs) / 1000)}s`);
+        return tags.join(' • ');
+      }
+
+      function setupRound(targetPhase = 'playing') {
+        game.grid = makeGrid();
+        game.powerups = [];
+        game.powerupSpawnAcc = 0;
+        game.phase = targetPhase;
+        game.timeLeft = ROUND_SECONDS;
+        game.secAcc = 0;
+        game.aiTickAcc = 0;
+        game.hudSyncAcc = 0;
+        game.countdownRemaining = 3;
+        game.countdownAcc = 0;
+        game.dirtyTiles = true;
+        cancelLobbyAutoStart();
+        if (targetPhase === 'lobby') {
+          game.readyMap[OWNER.P1] = false;
+          game.readyMap[OWNER.P2] = false;
+        }
+
+        const mid = Math.floor(GRID_SIZE / 2);
+        const list = [];
+        const p1 = createActor({ id: OWNER.P1, isHuman: true, spawnX: 7, spawnY: mid, dir: 'right' });
+        list.push(p1);
+
+        if (game.mode === '2p_ai') {
+          list.push(createActor({ id: OWNER.P2, isHuman: true, spawnX: GRID_SIZE - 8, spawnY: mid, dir: 'left' }));
+          list.push(createActor({ id: OWNER.P3, isHuman: false, spawnX: mid, spawnY: 7, dir: 'down' }));
+        } else if (game.mode === '1v2_ai') {
+          list.push(createActor({ id: OWNER.P2, isHuman: false, spawnX: GRID_SIZE - 8, spawnY: mid, dir: 'left' }));
+          list.push(createActor({ id: OWNER.P3, isHuman: false, spawnX: mid, spawnY: GRID_SIZE - 8, dir: 'up' }));
+        } else {
+          list.push(createActor({ id: OWNER.P2, isHuman: false, spawnX: GRID_SIZE - 8, spawnY: mid, dir: 'left' }));
+        }
+
+        game.actors = list;
+        game.actorMap.clear();
+        for (const actor of list) {
+          game.actorMap.set(actor.id, actor);
+          seedSpawnTerritory(actor);
+        }
+
+        if (targetPhase === 'playing' || targetPhase === 'countdown') {
+          spawnPowerupCube();
+          spawnPowerupCube();
+        }
+
+        hideOverlay();
+        syncThreeSceneObjects();
+        syncJoystickVisibility();
+        refreshModeAndDiffButtons();
+        syncHUD(performance.now());
+
+        if (targetPhase === 'lobby') {
+          document.getElementById('lobbyOverlay').classList.remove('hidden');
+          document.getElementById('countdownOverlay').classList.add('hidden');
+          renderLobbyRoster();
+          setTicker('目前位於準備大廳，玩家準備完成後將自動進入倒數，亦可直接點擊「立即開始對戰」。');
+        } else if (targetPhase === 'countdown') {
+          document.getElementById('lobbyOverlay').classList.add('hidden');
+          document.getElementById('countdownOverlay').classList.remove('hidden');
+          renderCountdownNumber('3');
+          sfx.countdownTick(false);
+          setTicker('開局倒數 3... 2... 1... GO！');
+        } else {
+          document.getElementById('lobbyOverlay').classList.add('hidden');
+          document.getElementById('countdownOverlay').classList.add('hidden');
+          if (game.mode === '1v1') setTicker('1P vs AI 開戰！圈地包圍領土並切斷 AI 尾巴。');
+          else if (game.mode === '2p_ai') setTicker('2P + AI 三方混戰！P1 (WASD) 與 P2 (方向鍵) 聯手或互鬥吧！');
+          else setTicker('1P vs 2 AI 挑戰開始！小心兩位 AI 的夾擊與斷尾！');
+        }
+      }
+
+      function enterLobby() {
+        setupRound('lobby');
+      }
+
+      function cancelLobbyAutoStart() {
+        if (game.autoStartTimer) {
+          clearTimeout(game.autoStartTimer);
+          game.autoStartTimer = null;
+        }
+      }
+
+      function togglePlayerReady(ownerId) {
+        if (game.phase !== 'lobby') return;
+        const actor = game.actorMap.get(ownerId);
+        if (!actor || !actor.isHuman) return;
+
+        game.readyMap[ownerId] = !game.readyMap[ownerId];
+        sfx.countdownTick(false);
+        renderLobbyRoster();
+        checkAllHumansReady();
+      }
+
+      function checkAllHumansReady() {
+        cancelLobbyAutoStart();
+        const humans = game.actors.filter((a) => a.isHuman);
+        const allReady = humans.length > 0 && humans.every((a) => Boolean(game.readyMap[a.id]));
+        const hintEl = document.getElementById('lobbyStartHint');
+
+        if (allReady) {
+          if (hintEl) {
+            hintEl.innerHTML = '<strong class="text-emerald-300">全部玩家已就緒！即將自動進入 3-2-1 倒數...</strong>';
+          }
+          game.autoStartTimer = setTimeout(() => {
+            game.autoStartTimer = null;
+            if (game.phase === 'lobby') startCountdownSequence();
+          }, 1100);
+        } else if (hintEl) {
+          hintEl.innerHTML = '所有玩家點擊「準備」後將自動進入 <strong class="text-white">3 → 2 → 1 → GO!</strong> 倒數，亦可直接開始。';
+        }
+      }
+
+      function renderLobbyRoster() {
+        const gridEl = document.getElementById('lobbyRosterGrid');
+        const summaryEl = document.getElementById('lobbyReadySummary');
+        const p1Btn = document.getElementById('toggleP1ReadyBtn');
+        const p2Btn = document.getElementById('toggleP2ReadyBtn');
+        if (!gridEl) return;
+
+        const humans = game.actors.filter((a) => a.isHuman);
+        const readyCount = humans.filter((a) => game.readyMap[a.id]).length;
+
+        if (summaryEl) {
+          summaryEl.textContent = readyCount === humans.length
+            ? `全體已就緒 (${readyCount}/${humans.length})`
+            : `等待玩家準備中 (${readyCount}/${humans.length})`;
+          summaryEl.className = readyCount === humans.length
+            ? 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+            : 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700';
+        }
+
+        const roleBorder = {
+          [OWNER.P1]: 'border-sky-500/35',
+          [OWNER.P2]: 'border-rose-500/35',
+          [OWNER.P3]: 'border-amber-500/35'
+        };
+
+        gridEl.innerHTML = game.actors
+          .map((actor) => {
+            const pal = ACTOR_PALETTE[actor.id];
+            const isReady = actor.isHuman ? Boolean(game.readyMap[actor.id]) : true;
+            const statusClass = isReady
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+              : 'bg-slate-800 text-slate-400 border-slate-600/70';
+            const statusText = actor.isHuman ? (isReady ? '已就緒 ✓' : '準備中...') : 'AI 自動就緒';
+            const keyHint = actor.id === OWNER.P1 ? 'WASD + Space' : actor.isHuman ? '方向鍵 + Enter' : `難度：${DIFFICULTY_TABLE[game.difficulty].label}`;
+
+            return `
+              <div class="rounded-xl bg-slate-950/80 border ${roleBorder[actor.id] || 'border-slate-700'} p-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background:${pal.hex}"></span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-white truncate">${actor.name}</div>
+                    <div class="text-[10px] text-slate-400 truncate">${keyHint}</div>
+                  </div>
+                </div>
+                <span class="text-[10px] font-bold px-2 py-1 rounded-lg border shrink-0 ${statusClass}">
+                  ${statusText}
+                </span>
+              </div>
+            `;
+          })
+          .join('');
+
+        if (p1Btn) {
+          const p1Ready = Boolean(game.readyMap[OWNER.P1]);
+          p1Btn.textContent = p1Ready ? 'P1 已就緒 ✓ (Space)' : 'P1 準備 (Space)';
+          p1Btn.className = p1Ready
+            ? 'btn-3d px-4 py-2.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/60 font-bold text-xs sm:text-sm'
+            : 'btn-3d px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/50 font-bold text-xs sm:text-sm';
+        }
+
+        if (p2Btn) {
+          const hasP2Human = game.mode === '2p_ai';
+          p2Btn.classList.toggle('hidden', !hasP2Human);
+          if (hasP2Human) {
+            const p2Ready = Boolean(game.readyMap[OWNER.P2]);
+            p2Btn.textContent = p2Ready ? 'P2 已就緒 ✓ (Enter)' : 'P2 準備 (Enter)';
+            p2Btn.className = p2Ready
+              ? 'btn-3d px-4 py-2.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/60 font-bold text-xs sm:text-sm'
+              : 'btn-3d px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/50 font-bold text-xs sm:text-sm';
+          }
+        }
+      }
+
+      function startCountdownSequence() {
+        cancelLobbyAutoStart();
+        setupRound('countdown');
+      }
+
+      function renderCountdownNumber(labelText) {
+        const numEl = document.getElementById('countdownNumber');
+        if (!numEl) return;
+        numEl.textContent = labelText;
+        numEl.classList.remove('countdown-pop');
+        void numEl.offsetWidth;
+        numEl.classList.add('countdown-pop');
+      }
+
+      function finishCountdownToPlay() {
+        if (game.phase !== 'countdown') return;
+        game.phase = 'playing';
+        game.lastFrameTime = performance.now();
+        document.getElementById('countdownOverlay').classList.add('hidden');
+        sfx.countdownTick(true);
+        syncJoystickVisibility();
+        syncHUD(performance.now());
+        setTicker('GO！領土爭奪戰正式開始！');
+      }
+
+      // ============================================================
+      // 4. 控制輸入、防反向與 1 步緩衝
+      // ============================================================
+      function bufferDirection(actor, dirName) {
+        if (!actor || game.phase !== 'playing') return;
+        if (!DIRS[dirName]) return;
+        const refDir = actor.inputBuffer || actor.dir;
+        if (dirName === refDir || OPPOSITE[dirName] === refDir) return;
+        if (!actor.inputBuffer || actor.inputBuffer === actor.dir) {
+          actor.inputBuffer = dirName;
+        }
+      }
+
+      function activateDash(actor, nowMs) {
+        if (!actor || game.phase !== 'playing') return;
+        if (nowMs < actor.dashCooldownUntil) return;
+        const hasTurbo = nowMs < actor.turboUntil;
+        actor.dashUntil = nowMs + (hasTurbo ? DASH_ACTIVE_MS + 200 : DASH_ACTIVE_MS);
+        actor.dashCooldownUntil = nowMs + (hasTurbo ? Math.floor(DASH_COOLDOWN_MS * 0.65) : DASH_COOLDOWN_MS);
+        if (actor.isHuman) sfx.dash();
+      }
+
+      function getDashRatio(actor, nowMs) {
+        if (!actor) return 0;
+        if (nowMs < actor.dashUntil || nowMs >= actor.dashCooldownUntil) return 1;
+        const elapsed = DASH_COOLDOWN_MS - (actor.dashCooldownUntil - nowMs);
+        return Math.max(0, Math.min(1, elapsed / DASH_COOLDOWN_MS));
+      }
+
+      // ============================================================
+      // 5. 移動、斷尾淘汰與洪水填充封閉圈地
+      // ============================================================
+      function stepActor(actor, nowMs = performance.now()) {
+        if (actor.inputBuffer && actor.inputBuffer !== OPPOSITE[actor.dir]) {
+          actor.dir = actor.inputBuffer;
+        }
+        actor.inputBuffer = null;
+
+        const vec = DIRS[actor.dir];
+        const nx = actor.x + vec.x;
+        const ny = actor.y + vec.y;
+
+        if (!inBounds(nx, ny)) {
+          eliminateActor(actor, null, `${actor.name} 衝出 3D 邊界`);
+          return;
+        }
+
+        if (actor.trailKeys.has(keyPos(nx, ny))) {
+          eliminateActor(actor, null, `${actor.name} 撞到自己的尾巴`);
+          return;
+        }
+
+        for (const other of game.actors) {
+          if (other.id === actor.id) continue;
+          if (other.trailKeys.has(keyPos(nx, ny))) {
+            if (other.hasShield) {
+              other.hasShield = false;
+              other.trail = [];
+              other.trailKeys.clear();
+              actor.x = nx;
+              actor.y = ny;
+              if (game.grid[ny][nx] !== actor.id) {
+                const k = keyPos(nx, ny);
+                if (!actor.trailKeys.has(k)) {
+                  actor.trail.push({ x: nx, y: ny });
+                  actor.trailKeys.add(k);
+                }
+              }
+              checkPowerupAtCell(actor, nowMs);
+              sfx.shieldBlock();
+              setTicker(`${other.name} 的【護盾】擋下斷尾並清空外露尾巴！`);
+              return;
+            }
+            eliminateActor(other, actor, `${actor.name} 切斷了 ${other.name} 的尾巴！`);
+          }
+        }
+
+        for (const other of game.actors) {
+          if (other.id === actor.id) continue;
+          if (other.x === nx && other.y === ny) {
+            if (actor.trail.length > other.trail.length) {
+              eliminateActor(actor, other, `${actor.name} 正面碰撞尾巴較長而淘汰`);
+              return;
+            } else if (other.trail.length > actor.trail.length) {
+              eliminateActor(other, actor, `${actor.name} 正面擊退了 ${other.name}`);
+            } else {
+              eliminateActor(other, null, `${actor.name} 與 ${other.name} 雙雙對撞`);
+              eliminateActor(actor, null, null);
+              return;
+            }
+          }
+        }
+
+        actor.x = nx;
+        actor.y = ny;
+        checkPowerupAtCell(actor, nowMs);
+
+        if (game.grid[ny][nx] === actor.id) {
+          if (actor.trail.length > 0) captureEnclosedArea(actor, nowMs);
+        } else {
+          const k = keyPos(nx, ny);
+          if (!actor.trailKeys.has(k)) {
+            actor.trail.push({ x: nx, y: ny });
+            actor.trailKeys.add(k);
+          }
+        }
+      }
+
+      function eliminateActor(victim, killer, msg) {
+        if (killer) {
+          killer.ko += 1;
+          sfx.ko();
+        } else {
+          sfx.eliminated();
+        }
+        resetActorPosition(victim);
+        if (msg) setTicker(msg);
+      }
+
+      function captureEnclosedArea(actor, nowMs = performance.now()) {
+        for (const pt of actor.trail) {
+          game.grid[pt.y][pt.x] = actor.id;
+        }
+        actor.trail = [];
+        actor.trailKeys.clear();
+
+        const outside = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+        const queue = [];
+
+        const tryPush = (x, y) => {
+          if (!inBounds(x, y) || outside[y][x] || game.grid[y][x] === actor.id) return;
+          outside[y][x] = true;
+          queue.push([x, y]);
+        };
+
+        for (let i = 0; i < GRID_SIZE; i++) {
+          tryPush(i, 0);
+          tryPush(i, GRID_SIZE - 1);
+          tryPush(0, i);
+          tryPush(GRID_SIZE - 1, i);
+        }
+
+        let head = 0;
+        const deltas = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        while (head < queue.length) {
+          const [cx, cy] = queue[head++];
+          for (const [dx, dy] of deltas) tryPush(cx + dx, cy + dy);
+        }
+
+        let gained = 0;
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            if (!outside[y][x] && game.grid[y][x] !== actor.id) {
+              game.grid[y][x] = actor.id;
+              gained++;
+            }
+          }
+        }
+
+        if (nowMs < actor.magnetUntil) {
+          for (let y = 0; y < GRID_SIZE; y++) {
+            for (let x = 0; x < GRID_SIZE; x++) {
+              if (game.grid[y][x] !== actor.id && game.grid[y][x] !== OWNER.NEUTRAL) continue;
+              if (game.grid[y][x] === actor.id) continue;
+              let nearOwn = false;
+              for (let dy = -1; dy <= 1 && !nearOwn; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  const sx = x + dx;
+                  const sy = y + dy;
+                  if (inBounds(sx, sy) && game.grid[sy][sx] === actor.id) {
+                    nearOwn = true;
+                    break;
+                  }
+                }
+              }
+              if (nearOwn && Math.random() < 0.72) {
+                game.grid[y][x] = actor.id;
+                gained++;
+              }
+            }
+          }
+        }
+
+        game.dirtyTiles = true;
+        if (gained > 0) {
+          const pctGain = ((gained / TOTAL_CELLS) * 100).toFixed(1);
+          setTicker(`${actor.name} 封閉圈地，擴張 +${pctGain}%（${gained} 格）！`);
+          if (actor.isHuman) sfx.capture();
+        }
+      }
+
+      // ============================================================
+      // 6. 四態有限狀態機 AI
+      // ============================================================
+      function legalMovesFor(actor) {
+        const list = [];
+        for (const dirName of Object.keys(DIRS)) {
+          if (OPPOSITE[dirName] === actor.dir) continue;
+          const vec = DIRS[dirName];
+          const nx = actor.x + vec.x;
+          const ny = actor.y + vec.y;
+          if (!inBounds(nx, ny) || actor.trailKeys.has(keyPos(nx, ny))) continue;
+          list.push({ dirName, nx, ny });
+        }
+        return list;
+      }
+
+      function nearestOwnCell(actor) {
+        if (game.grid[actor.y][actor.x] === actor.id) return { x: actor.x, y: actor.y, dist: 0 };
+        const visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+        const q = [[actor.x, actor.y, 0]];
+        visited[actor.y][actor.x] = true;
+        let idx = 0;
+
+        while (idx < q.length) {
+          const [cx, cy, d] = q[idx++];
+          if (game.grid[cy][cx] === actor.id) return { x: cx, y: cy, dist: d };
+          for (const dirName of Object.keys(DIRS)) {
+            const vec = DIRS[dirName];
+            const nx = cx + vec.x;
+            const ny = cy + vec.y;
+            if (!inBounds(nx, ny) || visited[ny][nx] || actor.trailKeys.has(keyPos(nx, ny))) continue;
+            visited[ny][nx] = true;
+            q.push([nx, ny, d + 1]);
+          }
+        }
+        return null;
+      }
+
+      function freeNeighborCount(x, y, actor) {
+        let count = 0;
+        for (const dirName of Object.keys(DIRS)) {
+          const vec = DIRS[dirName];
+          const nx = x + vec.x;
+          const ny = y + vec.y;
+          if (inBounds(nx, ny) && !actor.trailKeys.has(keyPos(nx, ny))) count++;
+        }
+        return count;
+      }
+
+      function findNearestThreatOrTarget(ai) {
+        let closestEnemy = null;
+        let minEnemyDist = Infinity;
+        let bestTrailTarget = null;
+        let bestTrailDist = Infinity;
+
+        for (const other of game.actors) {
+          if (other.id === ai.id) continue;
+          const d = Math.abs(ai.x - other.x) + Math.abs(ai.y - other.y);
+          if (d < minEnemyDist) {
+            minEnemyDist = d;
+            closestEnemy = other;
+          }
+          if (other.trail.length >= 2) {
+            const sample = other.trail[Math.floor(other.trail.length / 2)];
+            const td = Math.abs(ai.x - sample.x) + Math.abs(ai.y - sample.y);
+            if (td < bestTrailDist) {
+              bestTrailDist = td;
+              bestTrailTarget = { actor: other, pt: sample, dist: td };
+            }
+          }
+        }
+        return { closestEnemy, minEnemyDist, bestTrailTarget };
+      }
+
+      function tickAI(ai, nowMs) {
+        const cfg = DIFFICULTY_TABLE[game.difficulty];
+        const moves = legalMovesFor(ai);
+        if (!moves.length) return;
+
+        const { closestEnemy, minEnemyDist, bestTrailTarget } = findNearestThreatOrTarget(ai);
+        const hasTrail = ai.trail.length > 0;
+        const home = nearestOwnCell(ai);
+
+        if (hasTrail && minEnemyDist <= cfg.evadeRadius) {
+          ai.aiState = AI_STATE.EVADE;
+        } else if (hasTrail && (ai.trail.length >= cfg.maxTrailSteps || (home && home.dist >= cfg.maxTrailSteps - 2))) {
+          ai.aiState = AI_STATE.RETURN;
+        } else if (!hasTrail && bestTrailTarget && bestTrailTarget.dist <= 9 && Math.random() < cfg.huntRate) {
+          ai.aiState = AI_STATE.HUNT;
+        } else {
+          ai.aiState = AI_STATE.EXPAND;
+        }
+
+        const candidates = moves.map((m) => {
+          let score = 0;
+          const openSpace = freeNeighborCount(m.nx, m.ny, ai);
+          const ownerHere = game.grid[m.ny][m.nx];
+          score += openSpace <= 1 && ownerHere !== ai.id ? -36 : openSpace * 4;
+          if (m.dirName === ai.dir) score += 3;
+
+          if (ai.aiState === AI_STATE.EVADE) {
+            if (closestEnemy) {
+              const prevD = Math.abs(ai.x - closestEnemy.x) + Math.abs(ai.y - closestEnemy.y);
+              const nextD = Math.abs(m.nx - closestEnemy.x) + Math.abs(m.ny - closestEnemy.y);
+              score += (nextD - prevD) * 14;
+            }
+            if (ownerHere === ai.id) score += 28;
+            if (home) {
+              const prevH = Math.abs(ai.x - home.x) + Math.abs(ai.y - home.y);
+              const nextH = Math.abs(m.nx - home.x) + Math.abs(m.ny - home.y);
+              score += (prevH - nextH) * 10;
+            }
+          } else if (ai.aiState === AI_STATE.RETURN) {
+            if (ownerHere === ai.id) score += 45;
+            else if (home) {
+              const prevH = Math.abs(ai.x - home.x) + Math.abs(ai.y - home.y);
+              const nextH = Math.abs(m.nx - home.x) + Math.abs(m.ny - home.y);
+              score += (prevH - nextH) * 15;
+            }
+          } else if (ai.aiState === AI_STATE.HUNT && bestTrailTarget) {
+            const pt = bestTrailTarget.pt;
+            const prevT = Math.abs(ai.x - pt.x) + Math.abs(ai.y - pt.y);
+            const nextT = Math.abs(m.nx - pt.x) + Math.abs(m.ny - pt.y);
+            score += (prevT - nextT) * 14;
+          } else {
+            if (ownerHere === OWNER.NEUTRAL) score += 12;
+            else if (ownerHere !== ai.id) score += 16;
+            else if (ai.trail.length > 0) score += 14;
+            score -= (Math.abs(m.nx - GRID_SIZE / 2) + Math.abs(m.ny - GRID_SIZE / 2)) * 0.35;
+          }
+
+          score += (Math.random() - 0.5) * 10;
+          return { m, score };
+        });
+
+        candidates.sort((a, b) => b.score - a.score);
+        let chosen = candidates[0].m;
+        if (candidates.length > 1 && Math.random() < cfg.mistakeRate) chosen = candidates[1].m;
+        bufferDirection(ai, chosen.dirName);
+
+        if (
+          nowMs >= ai.dashCooldownUntil &&
+          ((ai.aiState === AI_STATE.HUNT && Math.random() < 0.25) ||
+            (ai.aiState === AI_STATE.EVADE && Math.random() < 0.2))
+        ) {
+          activateDash(ai, nowMs);
+        }
+      }
+
+      // ============================================================
+      // 7. 統計與 HUD 更新
+      // ============================================================
+      function computeShares() {
+        const counts = { [OWNER.P1]: 0, [OWNER.P2]: 0, [OWNER.P3]: 0 };
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const v = game.grid[y][x];
+            if (counts[v] !== undefined) counts[v]++;
+          }
+        }
+        return {
+          p1Pct: (counts[OWNER.P1] / TOTAL_CELLS) * 100,
+          p2Pct: (counts[OWNER.P2] / TOTAL_CELLS) * 100,
+          p3Pct: (counts[OWNER.P3] / TOTAL_CELLS) * 100
+        };
+      }
+
+      function syncHUD(nowMs = performance.now()) {
+        const shares = computeShares();
+        const p1 = game.actorMap.get(OWNER.P1);
+        const p2 = game.actorMap.get(OWNER.P2);
+        const p3 = game.actorMap.get(OWNER.P3);
+
+        document.getElementById('bestScoreText').textContent = `${game.bestPct.toFixed(1)}%`;
+        document.getElementById('lobbyBestPct').textContent = `${game.bestPct.toFixed(1)}%`;
+        document.getElementById('timerText').textContent = String(Math.max(0, Math.ceil(game.timeLeft)));
+
+        if (p1) {
+          document.getElementById('p1Pct').textContent = `${shares.p1Pct.toFixed(1)}%`;
+          document.getElementById('p1Ko').textContent = String(p1.ko);
+          const r1 = getDashRatio(p1, nowMs);
+          document.getElementById('p1DashBar').style.width = `${Math.round(r1 * 100)}%`;
+          document.getElementById('p1DashText').textContent = nowMs < p1.dashUntil ? '衝刺中' : r1 >= 1 ? '就緒' : '冷卻';
+
+          const p1BuffEl = document.getElementById('p1BuffBadge');
+          const p1BuffTxt = getActiveBuffText(p1, nowMs);
+          if (p1BuffEl) {
+            p1BuffEl.textContent = p1BuffTxt;
+            p1BuffEl.classList.toggle('hidden', !p1BuffTxt);
+          }
+
+          const warnEl = document.getElementById('p1TrailWarn');
+          if (p1.trail.length > 0) {
+            warnEl.textContent = `外露尾巴 ${p1.trail.length}`;
+            warnEl.classList.remove('hidden');
+          } else {
+            warnEl.classList.add('hidden');
+          }
+        }
+
+        if (p2) {
+          document.getElementById('p2NameHud').textContent = p2.isHuman ? '玩家 2' : 'AI-1';
+          document.getElementById('p2Pct').textContent = `${shares.p2Pct.toFixed(1)}%`;
+          document.getElementById('p2Ko').textContent = String(p2.ko);
+          document.getElementById('p2DashBar').style.width = `${Math.round(getDashRatio(p2, nowMs) * 100)}%`;
+          document.getElementById('p2StateHud').textContent = p2.isHuman
+            ? nowMs < p2.dashUntil ? '衝刺中' : 'P2 操作'
+            : p2.aiState;
+          const p2BuffEl = document.getElementById('p2BuffBadge');
+          const p2BuffTxt = getActiveBuffText(p2, nowMs);
+          if (p2BuffEl) {
+            p2BuffEl.textContent = p2BuffTxt;
+            p2BuffEl.classList.toggle('hidden', !p2BuffTxt);
+          }
+        }
+
+        const p3Card = document.getElementById('p3HudCard');
+        if (p3) {
+          p3Card.classList.remove('opacity-35');
+          document.getElementById('p3NameHud').textContent = 'AI-2';
+          document.getElementById('p3Pct').textContent = `${shares.p3Pct.toFixed(1)}%`;
+          document.getElementById('p3Ko').textContent = String(p3.ko);
+          document.getElementById('p3DashBar').style.width = `${Math.round(getDashRatio(p3, nowMs) * 100)}%`;
+          document.getElementById('p3StateHud').textContent = p3.aiState;
+          const p3BuffEl = document.getElementById('p3BuffBadge');
+          const p3BuffTxt = getActiveBuffText(p3, nowMs);
+          if (p3BuffEl) {
+            p3BuffEl.textContent = p3BuffTxt;
+            p3BuffEl.classList.toggle('hidden', !p3BuffTxt);
+          }
+        } else {
+          p3Card.classList.add('opacity-35');
+          document.getElementById('p3Pct').textContent = '0.0%';
+          document.getElementById('p3Ko').textContent = '0';
+          document.getElementById('p3DashBar').style.width = '0%';
+          document.getElementById('p3StateHud').textContent = '未啟用';
+          const p3BuffEl = document.getElementById('p3BuffBadge');
+          if (p3BuffEl) p3BuffEl.classList.add('hidden');
+        }
+
+        document.getElementById('barP1').style.width = `${Math.min(100, shares.p1Pct)}%`;
+        document.getElementById('barP2').style.width = `${Math.min(100, shares.p2Pct)}%`;
+        document.getElementById('barP3').style.width = `${Math.min(100, shares.p3Pct)}%`;
+
+        const phaseEl = document.getElementById('matchPhaseBadge');
+        if (game.phase === 'lobby') {
+          phaseEl.textContent = '功能大廳';
+          phaseEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300';
+        } else if (game.phase === 'countdown') {
+          phaseEl.textContent = '開局倒數';
+          phaseEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200';
+        } else if (game.phase === 'paused') {
+          phaseEl.textContent = '已暫停';
+          phaseEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300';
+        } else if (game.phase === 'gameover') {
+          phaseEl.textContent = '回合結束';
+          phaseEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300';
+        } else {
+          phaseEl.textContent = '對戰中';
+          phaseEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300';
+        }
+      }
+
+      // ============================================================
+      // 8. 覆蓋層與回合結束
+      // ============================================================
+      function showPauseOverlay() {
+        document.getElementById('lobbyOverlay').classList.add('hidden');
+        document.getElementById('countdownOverlay').classList.add('hidden');
+        document.getElementById('overlayBadge').textContent = '遊戲暫停';
+        document.getElementById('overlayBadge').className = 'text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 mb-3';
+        document.getElementById('overlayHeading').textContent = '已暫停';
+        document.getElementById('overlaySubtext').textContent = '按下「繼續對戰」或鍵盤 P 鍵即可繼續爭奪領土。';
+        document.getElementById('resumeActionBtn').classList.remove('hidden');
+        document.getElementById('overlayPanel').classList.remove('hidden');
+      }
+
+      function hideOverlay() {
+        document.getElementById('overlayPanel').classList.add('hidden');
+      }
+
+      function finishRound() {
+        game.phase = 'gameover';
+        const shares = computeShares();
+        const p1 = game.actorMap.get(OWNER.P1);
+        const p2 = game.actorMap.get(OWNER.P2);
+        const p3 = game.actorMap.get(OWNER.P3);
+
+        if (p1) saveBestPct(shares.p1Pct);
+        sfx.victory();
+        syncHUD(performance.now());
+
+        const standings = [
+          { actor: p1, pct: shares.p1Pct },
+          { actor: p2, pct: shares.p2Pct },
+          ...(p3 ? [{ actor: p3, pct: shares.p3Pct }] : [])
+        ].sort((a, b) => b.pct - a.pct);
+
+        const top = standings[0];
+        const second = standings[1];
+
+        document.getElementById('overlayBadge').textContent = '60 秒時間到';
+        document.getElementById('overlayBadge').className = 'text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 mb-3';
+
+        let winnerLabel = '平手';
+        if (top && second && Math.abs(top.pct - second.pct) < 0.05) {
+          winnerLabel = '平手僵局';
+          document.getElementById('overlayHeading').textContent = '領土平手！';
+          document.getElementById('overlaySubtext').textContent = `最高領土佔比同為 ${top.pct.toFixed(1)}%，再戰一局分勝負！`;
+        } else if (top && top.actor) {
+          winnerLabel = top.actor.name;
+          document.getElementById('overlayHeading').textContent = `${top.actor.name} 獲勝！`;
+          document.getElementById('overlaySubtext').textContent = `以 ${top.pct.toFixed(1)}% 的領土佔比拿下本局最高領地！`;
+        }
+
+        appendMatchHistory({
+          winner: winnerLabel,
+          mode: game.mode,
+          p1Pct: shares.p1Pct.toFixed(1),
+          ts: Date.now()
+        });
+
+        document.getElementById('sumP1Pct').textContent = `${shares.p1Pct.toFixed(1)}%`;
+        document.getElementById('sumP1Ko').textContent = String(p1 ? p1.ko : 0);
+        document.getElementById('sumP2Title').textContent = p2 ? p2.name : 'AI-1';
+        document.getElementById('sumP2Pct').textContent = `${shares.p2Pct.toFixed(1)}%`;
+        document.getElementById('sumP2Ko').textContent = String(p2 ? p2.ko : 0);
+
+        const sumP3Card = document.getElementById('sumP3Card');
+        if (p3) {
+          sumP3Card.classList.remove('hidden');
+          document.getElementById('sumP3Title').textContent = p3.name;
+          document.getElementById('sumP3Pct').textContent = `${shares.p3Pct.toFixed(1)}%`;
+          document.getElementById('sumP3Ko').textContent = String(p3.ko);
+        } else {
+          sumP3Card.classList.add('hidden');
+        }
+
+        document.getElementById('resumeActionBtn').classList.add('hidden');
+        document.getElementById('overlayPanel').classList.remove('hidden');
+      }
+
+      function togglePauseState() {
+        if (game.phase === 'playing') {
+          game.phase = 'paused';
+          showPauseOverlay();
+          syncHUD(performance.now());
+        } else if (game.phase === 'paused') {
+          game.phase = 'playing';
+          game.lastFrameTime = performance.now();
+          hideOverlay();
+          syncHUD(performance.now());
+        }
+      }
+
+      // ============================================================
+      // 9. Three.js 3D 渲染器與 2D 後備渲染器
+      // ============================================================
+      const canvasEl = document.getElementById('viewportCanvas');
+      const hostEl = document.getElementById('canvasHost');
+
+      const scene3d = {
+        enabled: false,
+        renderer: null,
+        scene: null,
+        camera: null,
+        tileGroup: null,
+        trailGroup: null,
+        powerupGroup: null,
+        avatarMeshes: new Map(),
+        yawOffset: 0,
+        pitchAngle: 0.92,
+        zoomRadius: 39,
+        dragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0
+      };
+
+      function initThreeRenderer() {
+        if (typeof window.THREE === 'undefined') {
+          document.getElementById('fallbackBanner').classList.remove('hidden');
+          return false;
+        }
+
+        try {
+          const THREE = window.THREE;
+          const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, alpha: false, powerPreference: 'high-performance' });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setClearColor(0x050a14, 1);
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+          const scene = new THREE.Scene();
+          scene.fog = new THREE.FogExp2(0x050a14, 0.0085);
+
+          const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 220);
+          scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
+
+          const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+          dirLight.position.set(22, 42, 24);
+          dirLight.castShadow = true;
+          dirLight.shadow.mapSize.width = 1024;
+          dirLight.shadow.mapSize.height = 1024;
+          dirLight.shadow.camera.near = 5;
+          dirLight.shadow.camera.far = 110;
+          const d = 26;
+          dirLight.shadow.camera.left = -d;
+          dirLight.shadow.camera.right = d;
+          dirLight.shadow.camera.top = d;
+          dirLight.shadow.camera.bottom = -d;
+          scene.add(dirLight);
+
+          const rimLight = new THREE.PointLight(0x38bdf8, 0.65, 80);
+          rimLight.position.set(-20, 14, -20);
+          scene.add(rimLight);
+
+          const boardWorldSize = GRID_SIZE;
+          const baseMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(boardWorldSize + 1.4, 0.8, boardWorldSize + 1.4),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75, metalness: 0.2 })
+          );
+          baseMesh.position.set(0, -0.55, 0);
+          baseMesh.receiveShadow = true;
+          scene.add(baseMesh);
+
+          const gridHelper = new THREE.GridHelper(boardWorldSize, GRID_SIZE, 0x334155, 0x1e293b);
+          gridHelper.position.y = -0.13;
+          scene.add(gridHelper);
+
+          const borderLines = new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(boardWorldSize + 0.1, 0.9, boardWorldSize + 0.1)),
+            new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+          );
+          borderLines.position.y = 0.25;
+          scene.add(borderLines);
+
+          scene3d.renderer = renderer;
+          scene3d.scene = scene;
+          scene3d.camera = camera;
+          scene3d.tileGroup = new THREE.Group();
+          scene3d.trailGroup = new THREE.Group();
+          scene3d.powerupGroup = new THREE.Group();
+          scene.add(scene3d.tileGroup);
+          scene.add(scene3d.trailGroup);
+          scene.add(scene3d.powerupGroup);
+          scene3d.enabled = true;
+
+          resizeThreeViewport();
+          return true;
+        } catch (err) {
+          console.warn('Three.js 初始化失敗，切換至 2D 相容模式:', err);
+          document.getElementById('fallbackBanner').classList.remove('hidden');
+          scene3d.enabled = false;
+          return false;
+        }
+      }
+
+      function clearGroupChildren(group) {
+        while (group.children.length > 0) {
+          const obj = group.children[0];
+          group.remove(obj);
+          if (obj.geometry) obj.geometry.dispose();
+        }
+      }
+
+      function syncThreeSceneObjects() {
+        if (!scene3d.enabled) return;
+        const THREE = window.THREE;
+
+        for (const [, mesh] of scene3d.avatarMeshes.entries()) scene3d.scene.remove(mesh);
+        scene3d.avatarMeshes.clear();
+
+        for (const actor of game.actors) {
+          const pal = ACTOR_PALETTE[actor.id];
+          const group = new THREE.Group();
+
+          const bodyMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.84, 0.88, 0.84),
+            new THREE.MeshStandardMaterial({ color: pal.num, emissive: pal.emissiveNum, emissiveIntensity: 0.45, roughness: 0.28, metalness: 0.15 })
+          );
+          bodyMesh.position.y = 0.62;
+          bodyMesh.castShadow = true;
+          group.add(bodyMesh);
+
+          const noseMesh = new THREE.Mesh(
+            new THREE.ConeGeometry(0.24, 0.44, 4),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })
+          );
+          noseMesh.rotation.x = Math.PI / 2;
+          noseMesh.position.set(0, 0.72, 0.54);
+          group.add(noseMesh);
+
+          scene3d.scene.add(group);
+          scene3d.avatarMeshes.set(actor.id, group);
+        }
+
+        game.dirtyTiles = true;
+      }
+
+      function rebuildTerritoryMeshes() {
+        if (!scene3d.enabled) return;
+        const THREE = window.THREE;
+        clearGroupChildren(scene3d.tileGroup);
+
+        const bucket = { [OWNER.P1]: [], [OWNER.P2]: [], [OWNER.P3]: [] };
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const owner = game.grid[y][x];
+            if (bucket[owner]) bucket[owner].push({ x, y });
+          }
+        }
+
+        const tileGeo = new THREE.BoxGeometry(0.92, 0.28, 0.92);
+        const half = GRID_SIZE / 2;
+
+        for (const ownerId of [OWNER.P1, OWNER.P2, OWNER.P3]) {
+          const cells = bucket[ownerId];
+          if (!cells.length) continue;
+          const pal = ACTOR_PALETTE[ownerId];
+          const mat = new THREE.MeshStandardMaterial({ color: pal.tileNum, emissive: pal.emissiveNum, emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.1 });
+          const inst = new THREE.InstancedMesh(tileGeo, mat, cells.length);
+          inst.receiveShadow = true;
+          const dummy = new THREE.Object3D();
+
+          for (let i = 0; i < cells.length; i++) {
+            const c = cells[i];
+            dummy.position.set(c.x - half + 0.5, 0.01, c.y - half + 0.5);
+            dummy.updateMatrix();
+            inst.setMatrixAt(i, dummy.matrix);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+          scene3d.tileGroup.add(inst);
+        }
+
+        game.dirtyTiles = false;
+      }
+
+      function updateTrailMeshes(nowMs) {
+        if (!scene3d.enabled) return;
+        const THREE = window.THREE;
+        clearGroupChildren(scene3d.trailGroup);
+        const half = GRID_SIZE / 2;
+        const pulse = 0.85 + Math.sin(nowMs * 0.012) * 0.15;
+
+        for (const actor of game.actors) {
+          if (!actor.trail.length) continue;
+          const pal = ACTOR_PALETTE[actor.id];
+          const mat = new THREE.MeshStandardMaterial({ color: pal.trailNum, emissive: pal.num, emissiveIntensity: 0.55, transparent: true, opacity: 0.78, roughness: 0.25 });
+          for (const pt of actor.trail) {
+            const cube = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.42 * pulse, 0.68), mat);
+            cube.position.set(pt.x - half + 0.5, 0.26, pt.y - half + 0.5);
+            scene3d.trailGroup.add(cube);
+          }
+        }
+      }
+
+      function updatePowerupMeshes(nowMs) {
+        if (!scene3d.enabled || !scene3d.powerupGroup) return;
+        const THREE = window.THREE;
+        clearGroupChildren(scene3d.powerupGroup);
+        const half = GRID_SIZE / 2;
+
+        for (let i = 0; i < game.powerups.length; i++) {
+          const item = game.powerups[i];
+          const meta = POWERUP_TYPES[item.type];
+          if (!meta) continue;
+
+          const cube = new THREE.Mesh(
+            new THREE.BoxGeometry(0.76, 0.76, 0.76),
+            new THREE.MeshStandardMaterial({
+              color: meta.colorNum,
+              emissive: meta.emissiveNum,
+              emissiveIntensity: 0.65,
+              roughness: 0.2,
+              metalness: 0.25
+            })
+          );
+          const floatY = 0.72 + Math.sin(nowMs * 0.005 + i * 1.4) * 0.18;
+          cube.position.set(item.x - half + 0.5, floatY, item.y - half + 0.5);
+          cube.rotation.y = nowMs * 0.0024 + i;
+          cube.rotation.x = Math.sin(nowMs * 0.002 + i) * 0.35;
+          scene3d.powerupGroup.add(cube);
+        }
+      }
+
+      function resizeThreeViewport() {
+        if (!hostEl) return;
+        const rect = hostEl.getBoundingClientRect();
+        const width = Math.max(240, Math.floor(rect.width));
+        const height = Math.max(240, Math.floor(rect.height));
+
+        if (scene3d.enabled && scene3d.renderer && scene3d.camera) {
+          scene3d.camera.aspect = width / height;
+          scene3d.camera.updateProjectionMatrix();
+          scene3d.renderer.setSize(width, height, false);
+        } else if (canvasEl) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvasEl.width = Math.floor(width * dpr);
+          canvasEl.height = Math.floor(height * dpr);
+        }
+      }
+
+      function updateCameraTransform() {
+        if (!scene3d.enabled || !scene3d.camera || !window.THREE) return;
+        const THREE = window.THREE;
+        const half = GRID_SIZE / 2;
+
+        let target = new THREE.Vector3(0, 0, 0);
+        let radius = scene3d.zoomRadius;
+        let pitch = scene3d.pitchAngle;
+        let yaw = scene3d.yawOffset;
+
+        if (game.cameraMode === 'high') {
+          pitch = Math.max(1.18, scene3d.pitchAngle);
+          radius = Math.max(44, scene3d.zoomRadius);
+        } else if (game.cameraMode === 'follow_p1') {
+          const p1 = game.actorMap.get(OWNER.P1);
+          if (p1) {
+            target = new THREE.Vector3(p1.x - half + 0.5, 0.5, p1.y - half + 0.5);
+            radius = Math.min(28, Math.max(18, scene3d.zoomRadius * 0.65));
+            pitch = Math.min(1.05, Math.max(0.62, scene3d.pitchAngle));
+          }
+        }
+
+        const horizDist = Math.cos(pitch) * radius;
+        const camX = target.x + Math.sin(yaw) * horizDist;
+        const camZ = target.z + Math.cos(yaw) * horizDist;
+        const camY = target.y + Math.sin(pitch) * radius;
+
+        scene3d.camera.position.set(camX, camY, camZ);
+        scene3d.camera.lookAt(target);
+      }
+
+      function renderThreeFrame(nowMs) {
+        if (!scene3d.enabled) return;
+        if (game.dirtyTiles) rebuildTerritoryMeshes();
+        updateTrailMeshes(nowMs);
+        updatePowerupMeshes(nowMs);
+
+        const half = GRID_SIZE / 2;
+        for (const actor of game.actors) {
+          const mesh = scene3d.avatarMeshes.get(actor.id);
+          if (!mesh) continue;
+          const isDashing = nowMs < actor.dashUntil;
+          const bob = Math.abs(Math.sin(nowMs * 0.01 + actor.id)) * (isDashing ? 0.24 : 0.1);
+          mesh.position.lerp(new window.THREE.Vector3(actor.x - half + 0.5, bob, actor.y - half + 0.5), 0.45);
+          mesh.rotation.y = DIRS[actor.dir].yaw;
+          const s = isDashing ? 1.15 : 1.0;
+          mesh.scale.set(s, isDashing ? 0.92 : 1.0, s);
+        }
+
+        updateCameraTransform();
+        scene3d.renderer.render(scene3d.scene, scene3d.camera);
+      }
+
+      function renderFallback2D() {
+        const ctx = canvasEl.getContext('2d');
+        if (!ctx) return;
+        const w = canvasEl.width;
+        const h = canvasEl.height;
+        const cell = Math.min(w, h) / GRID_SIZE;
+
+        ctx.fillStyle = '#070d19';
+        ctx.fillRect(0, 0, w, h);
+
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const owner = game.grid[y][x];
+            if (owner !== OWNER.NEUTRAL) {
+              ctx.fillStyle = ACTOR_PALETTE[owner].hex + '55';
+              ctx.fillRect(x * cell, y * cell, cell, cell);
+            }
+            ctx.strokeStyle = 'rgba(148,163,184,0.08)';
+            ctx.strokeRect(x * cell, y * cell, cell, cell);
+          }
+        }
+
+        for (const item of game.powerups) {
+          const meta = POWERUP_TYPES[item.type];
+          if (!meta) continue;
+          ctx.fillStyle = meta.hex;
+          ctx.fillRect(item.x * cell + 3, item.y * cell + 3, cell - 6, cell - 6);
+        }
+
+        for (const actor of game.actors) {
+          const pal = ACTOR_PALETTE[actor.id];
+          ctx.fillStyle = pal.hex + '88';
+          for (const pt of actor.trail) ctx.fillRect(pt.x * cell + 2, pt.y * cell + 2, cell - 4, cell - 4);
+          ctx.fillStyle = pal.hex;
+          ctx.fillRect(actor.x * cell + 1, actor.y * cell + 1, cell - 2, cell - 2);
+        }
+      }
+
+      // ============================================================
+      // 10. 主更新迴圈與事件綁定
+      // ============================================================
+      function updateSimulation(dtMs, nowMs) {
+        if (game.phase === 'countdown') {
+          game.countdownAcc += dtMs;
+          if (game.countdownAcc >= 850) {
+            game.countdownAcc -= 850;
+            game.countdownRemaining -= 1;
+            if (game.countdownRemaining >= 1) {
+              renderCountdownNumber(String(game.countdownRemaining));
+              sfx.countdownTick(false);
+            } else if (game.countdownRemaining === 0) {
+              renderCountdownNumber('GO!');
+              sfx.countdownTick(true);
+            } else {
+              finishCountdownToPlay();
+            }
+          }
+          return;
+        }
+
+        if (game.phase !== 'playing') return;
+
+        game.powerupSpawnAcc += dtMs;
+        if (game.powerupSpawnAcc >= POWERUP_SPAWN_INTERVAL_MS) {
+          game.powerupSpawnAcc = 0;
+          spawnPowerupCube();
+        }
+
+        game.secAcc += dtMs;
+        while (game.secAcc >= 1000) {
+          game.secAcc -= 1000;
+          game.timeLeft -= 1;
+          if (game.timeLeft <= 0) {
+            game.timeLeft = 0;
+            finishRound();
+            return;
+          }
+        }
+
+        const cfg = DIFFICULTY_TABLE[game.difficulty];
+        game.aiTickAcc += dtMs;
+        if (game.aiTickAcc >= cfg.decisionMs) {
+          game.aiTickAcc = 0;
+          for (const actor of game.actors) {
+            if (!actor.isHuman) tickAI(actor, nowMs);
+          }
+        }
+
+        for (const actor of game.actors) {
+          const hasTurbo = nowMs < actor.turboUntil;
+          const stepInterval = nowMs < actor.dashUntil
+            ? (hasTurbo ? Math.max(42, DASH_STEP_MS - 12) : DASH_STEP_MS)
+            : (hasTurbo ? Math.floor(BASE_STEP_MS * 0.76) : BASE_STEP_MS);
+          actor.stepAcc += dtMs;
+          while (actor.stepAcc >= stepInterval && game.phase === 'playing') {
+            actor.stepAcc -= stepInterval;
+            stepActor(actor, nowMs);
+          }
+        }
+
+        game.hudSyncAcc += dtMs;
+        if (game.hudSyncAcc >= 80) {
+          game.hudSyncAcc = 0;
+          syncHUD(nowMs);
+        }
+      }
+
+      function loop(nowMs) {
+        if (!game.lastFrameTime) game.lastFrameTime = nowMs;
+        const dtMs = Math.min(100, nowMs - game.lastFrameTime);
+        game.lastFrameTime = nowMs;
+
+        updateSimulation(dtMs, nowMs);
+        if (scene3d.enabled) renderThreeFrame(nowMs);
+        else renderFallback2D();
+
+        requestAnimationFrame(loop);
+      }
+
+      function refreshModeAndDiffButtons() {
+        const mapMode = { '1v1': 'mode1v1Btn', '2p_ai': 'mode2pAiBtn', '1v2_ai': 'mode1v2AiBtn' };
+        for (const [m, btnId] of Object.entries(mapMode)) {
+          const active = game.mode === m;
+          document.getElementById(btnId).className = active
+            ? 'btn-3d px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950 shadow'
+            : 'btn-3d px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
+        }
+
+        document.querySelectorAll('.lobby-mode-btn').forEach((btn) => {
+          const active = btn.dataset.lobbyMode === game.mode;
+          btn.className = active
+            ? 'lobby-mode-btn btn-3d py-1.5 rounded-lg text-[11px] font-bold bg-sky-500 text-slate-950'
+            : 'lobby-mode-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white';
+        });
+
+        document.querySelectorAll('.diff-btn').forEach((btn) => {
+          const active = btn.dataset.diff === game.difficulty;
+          btn.className = active
+            ? 'diff-btn btn-3d px-2 py-1 rounded-lg text-xs font-bold bg-amber-400 text-slate-950'
+            : 'diff-btn btn-3d px-2 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white';
+        });
+
+        document.querySelectorAll('.lobby-diff-btn').forEach((btn) => {
+          const active = btn.dataset.lobbyDiff === game.difficulty;
+          btn.className = active
+            ? 'lobby-diff-btn btn-3d py-1.5 rounded-lg text-[11px] font-bold bg-amber-400 text-slate-950'
+            : 'lobby-diff-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white';
+        });
+
+        document.querySelectorAll('.lobby-cam-btn').forEach((btn) => {
+          const active = btn.dataset.lobbyCam === game.cameraMode;
+          btn.className = active
+            ? 'lobby-cam-btn btn-3d py-1.5 rounded-lg text-[11px] font-bold bg-indigo-500 text-white'
+            : 'lobby-cam-btn btn-3d py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800 hover:text-white';
+        });
+      }
+
+      function syncCameraModeLabel() {
+        const labels = { tactical: '視角：戰術俯瞰', high: '視角：全景高空', follow_p1: '視角：跟隨 P1' };
+        document.getElementById('cameraModeBtn').textContent = labels[game.cameraMode];
+        refreshModeAndDiffButtons();
+      }
+
+      function cycleCameraMode() {
+        const order = ['tactical', 'high', 'follow_p1'];
+        game.cameraMode = order[(order.indexOf(game.cameraMode) + 1) % order.length];
+        syncCameraModeLabel();
+      }
+
+      function syncJoystickVisibility() {
+        const container = document.getElementById('inFrameControls');
+        const p2Cluster = document.getElementById('p2JoyCluster');
+        const sideBtn = document.getElementById('toggleJoyVisibilityBtn');
+        const topBtn = document.getElementById('joystickToggleBtn');
+
+        if (!container || !p2Cluster) return;
+        const isActiveMatch = game.phase === 'playing' || game.phase === 'countdown';
+        const showBox = game.joyMode === 'show' || (game.joyMode === 'auto' && isActiveMatch);
+
+        container.classList.toggle('hidden', !showBox);
+        p2Cluster.classList.toggle('hidden', game.mode !== '2p_ai');
+        p2Cluster.classList.toggle('flex', game.mode === '2p_ai');
+
+        const topLabels = { auto: '搖桿：自動', show: '搖桿：顯示', hide: '搖桿：隱藏' };
+        const sideLabels = { auto: '搖桿：自動顯示', show: '搖桿：強制顯示', hide: '搖桿：隱藏' };
+        if (topBtn) topBtn.textContent = topLabels[game.joyMode];
+        if (sideBtn) sideBtn.textContent = sideLabels[game.joyMode];
+      }
+
+      function cycleJoystickMode() {
+        const order = ['auto', 'show', 'hide'];
+        game.joyMode = order[(order.indexOf(game.joyMode) + 1) % order.length];
+        syncJoystickVisibility();
+      }
+
+      function setupInFrameJoysticks() {
+        document.querySelectorAll('.joy-base').forEach((joyEl) => {
+          const targetOwner = joyEl.dataset.joy === 'p2' ? OWNER.P2 : OWNER.P1;
+          const knobEl = joyEl.querySelector('.joy-knob');
+          let activePointerId = null;
+
+          const updateKnobAndDir = (clientX, clientY) => {
+            const rect = joyEl.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const maxR = Math.max(18, rect.width * 0.34);
+
+            let dx = clientX - cx;
+            let dy = clientY - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+              dx = (dx / dist) * maxR;
+              dy = (dy / dist) * maxR;
+            }
+            if (knobEl) knobEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+
+            if (dist >= 12) {
+              const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+              bufferDirection(game.actorMap.get(targetOwner), dir);
+            }
+          };
+
+          const resetKnob = () => {
+            activePointerId = null;
+            if (knobEl) knobEl.style.transform = 'translate(0px, 0px)';
+          };
+
+          joyEl.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            activePointerId = e.pointerId;
+            joyEl.setPointerCapture(e.pointerId);
+            updateKnobAndDir(e.clientX, e.clientY);
+          });
+
+          joyEl.addEventListener('pointermove', (e) => {
+            if (e.pointerId !== activePointerId) return;
+            e.stopPropagation();
+            e.preventDefault();
+            updateKnobAndDir(e.clientX, e.clientY);
+          });
+
+          const releaseJoy = (e) => {
+            if (e.pointerId !== activePointerId) return;
+            e.stopPropagation();
+            if (joyEl.hasPointerCapture(e.pointerId)) joyEl.releasePointerCapture(e.pointerId);
+            resetKnob();
+          };
+
+          joyEl.addEventListener('pointerup', releaseJoy);
+          joyEl.addEventListener('pointercancel', releaseJoy);
+        });
+
+        const p1DashBtn = document.getElementById('p1DashTrigger');
+        if (p1DashBtn) {
+          p1DashBtn.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            activateDash(game.actorMap.get(OWNER.P1), performance.now());
+          });
+        }
+
+        const p2DashBtn = document.getElementById('p2DashTrigger');
+        if (p2DashBtn) {
+          p2DashBtn.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            activateDash(game.actorMap.get(OWNER.P2), performance.now());
+          });
+        }
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key) || e.code === 'Space') {
+          e.preventDefault();
+        }
+
+        if (game.phase === 'countdown' && (key === ' ' || e.code === 'Space' || e.key === 'Enter')) {
+          finishCountdownToPlay();
+          return;
+        }
+        if (game.phase === 'lobby') {
+          if (e.code === 'Space' || key === ' ') {
+            togglePlayerReady(OWNER.P1);
+            return;
+          }
+          if (e.key === 'Enter' && game.mode === '2p_ai') {
+            togglePlayerReady(OWNER.P2);
+            return;
+          }
+        }
+        if (key === 'p') {
+          togglePauseState();
+          return;
+        }
+        if (key === 'r') {
+          setupRound('playing');
+          return;
+        }
+        if (key === 'm') {
+          sfx.muted = !sfx.muted;
+          document.getElementById('muteBtn').textContent = sfx.muted ? '已靜音 (M)' : '音效開 (M)';
+          return;
+        }
+
+        const nowMs = performance.now();
+        const p1 = game.actorMap.get(OWNER.P1);
+        const p2 = game.actorMap.get(OWNER.P2);
+
+        if (p1 && p1.isHuman) {
+          if (key === 'w') bufferDirection(p1, 'up');
+          else if (key === 's') bufferDirection(p1, 'down');
+          else if (key === 'a') bufferDirection(p1, 'left');
+          else if (key === 'd') bufferDirection(p1, 'right');
+          else if (e.code === 'Space') activateDash(p1, nowMs);
+        }
+
+        if (p2 && p2.isHuman) {
+          if (e.key === 'ArrowUp') bufferDirection(p2, 'up');
+          else if (e.key === 'ArrowDown') bufferDirection(p2, 'down');
+          else if (e.key === 'ArrowLeft') bufferDirection(p2, 'left');
+          else if (e.key === 'ArrowRight') bufferDirection(p2, 'right');
+          else if (e.key === 'Enter' || key === '/') activateDash(p2, nowMs);
+        }
+      });
+
+      canvasEl.addEventListener('pointerdown', (e) => {
+        scene3d.dragging = true;
+        scene3d.lastPointerX = e.clientX;
+        scene3d.lastPointerY = e.clientY;
+        canvasEl.setPointerCapture(e.pointerId);
+      });
+
+      canvasEl.addEventListener('pointermove', (e) => {
+        if (!scene3d.dragging) return;
+        const dx = e.clientX - scene3d.lastPointerX;
+        const dy = e.clientY - scene3d.lastPointerY;
+        scene3d.lastPointerX = e.clientX;
+        scene3d.lastPointerY = e.clientY;
+        scene3d.yawOffset -= dx * 0.008;
+        scene3d.pitchAngle = Math.max(0.45, Math.min(1.42, scene3d.pitchAngle + dy * 0.006));
+      });
+
+      canvasEl.addEventListener('pointerup', (e) => {
+        scene3d.dragging = false;
+        if (canvasEl.hasPointerCapture(e.pointerId)) canvasEl.releasePointerCapture(e.pointerId);
+      });
+
+      canvasEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        scene3d.zoomRadius = Math.max(20, Math.min(62, scene3d.zoomRadius + e.deltaY * 0.025));
+      }, { passive: false });
+
+      document.getElementById('mode1v1Btn').addEventListener('click', () => {
+        game.mode = '1v1';
+        setupRound(game.phase === 'lobby' ? 'lobby' : 'playing');
+      });
+      document.getElementById('mode2pAiBtn').addEventListener('click', () => {
+        game.mode = '2p_ai';
+        setupRound(game.phase === 'lobby' ? 'lobby' : 'playing');
+      });
+      document.getElementById('mode1v2AiBtn').addEventListener('click', () => {
+        game.mode = '1v2_ai';
+        setupRound(game.phase === 'lobby' ? 'lobby' : 'playing');
+      });
+
+      document.querySelectorAll('.lobby-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          game.mode = btn.dataset.lobbyMode;
+          setupRound('lobby');
+        });
+      });
+
+      document.querySelectorAll('.diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          game.difficulty = btn.dataset.diff;
+          setupRound(game.phase === 'lobby' ? 'lobby' : 'playing');
+        });
+      });
+
+      document.querySelectorAll('.lobby-diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          game.difficulty = btn.dataset.lobbyDiff;
+          setupRound('lobby');
+        });
+      });
+
+      document.querySelectorAll('.lobby-cam-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          game.cameraMode = btn.dataset.lobbyCam;
+          syncCameraModeLabel();
+        });
+      });
+
+      document.getElementById('startMatchBtn').addEventListener('click', startCountdownSequence);
+      document.getElementById('toggleP1ReadyBtn').addEventListener('click', () => togglePlayerReady(OWNER.P1));
+      document.getElementById('toggleP2ReadyBtn').addEventListener('click', () => togglePlayerReady(OWNER.P2));
+      document.getElementById('skipCountdownBtn').addEventListener('click', finishCountdownToPlay);
+      document.getElementById('lobbyBtn').addEventListener('click', enterLobby);
+      document.getElementById('overlayLobbyBtn').addEventListener('click', enterLobby);
+      document.getElementById('clearHistoryBtn').addEventListener('click', clearMatchHistory);
+
+      document.getElementById('joystickToggleBtn').addEventListener('click', cycleJoystickMode);
+      document.getElementById('toggleJoyVisibilityBtn').addEventListener('click', cycleJoystickMode);
+      document.getElementById('cameraModeBtn').addEventListener('click', cycleCameraMode);
+      document.getElementById('pauseBtn').addEventListener('click', togglePauseState);
+      document.getElementById('resumeActionBtn').addEventListener('click', togglePauseState);
+      document.getElementById('restartBtn').addEventListener('click', () => setupRound('playing'));
+      document.getElementById('restartActionBtn').addEventListener('click', () => setupRound('playing'));
+
+      document.getElementById('muteBtn').addEventListener('click', () => {
+        sfx.muted = !sfx.muted;
+        document.getElementById('muteBtn').textContent = sfx.muted ? '已靜音 (M)' : '音效開 (M)';
+      });
+
+      window.addEventListener('resize', resizeThreeViewport);
+
+      // 啟動
+      initThreeRenderer();
+      setupInFrameJoysticks();
+      renderMatchHistory();
+      syncCameraModeLabel();
+      setupRound('lobby');
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
